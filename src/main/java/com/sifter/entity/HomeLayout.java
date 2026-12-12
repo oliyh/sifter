@@ -23,4 +23,8 @@ public class HomeLayout {
 	public static List<BlockPos> allOffsets() {
 		return List.of(BED_FOOT, BED_HEAD, CRAFTING_TABLE, FURNACE, POTTED_SAPLING);
 	}
+
+	public static List<BlockPos> bedOffsets() {
+		return List.of(BED_FOOT, BED_HEAD);
+	}
 }

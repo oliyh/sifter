@@ -45,7 +45,7 @@ public class Sifter implements ModInitializer {
 		// joining a world.
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			handler.player.sendSystemMessage(Component.literal("Hello from the Sifters!"));
-			int b = 14;
+			int b = 15;
 			handler.player.sendSystemMessage(Component.literal(String.format("b = %s", b)));
 		});
 	}

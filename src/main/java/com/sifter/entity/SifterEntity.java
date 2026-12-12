@@ -1,6 +1,8 @@
 package com.sifter.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
@@ -36,6 +38,15 @@ public class SifterEntity extends PathfinderMob implements Npc, Merchant {
 	private static final int WARDEN_PROVOKE_INTERVAL = 20;
 	private static final int WARDEN_PROVOKE_ANGER = 35;
 
+	// How often (in ticks) to look for sculk, and how far to look. Looking
+	// is slow, so it's every 5 seconds; the range matches MineSculkGoal's.
+	private static final int SCULK_CHECK_INTERVAL = 100;
+	private static final int SCULK_SEARCH_RANGE = 30;
+	// How close counts as "at home", in blocks.
+	private static final double HOME_REACH = 3.0;
+	// Re-evaluating the home's status is cheap, so it's done more often.
+	private static final int HOME_STATUS_INTERVAL = 20;
+
     // The constructor: code that runs once, the moment a new Sifter is
 	// created. Minecraft calls this itself - we never call "new
 	// SifterEntity(...)" directly.
@@ -43,34 +54,61 @@ public class SifterEntity extends PathfinderMob implements Npc, Merchant {
 		super(type, level);
 	}
 
-    // Whether this Sifter has built its home yet. Lives on the entity (not
-	// the goal) because goals are recreated on load, but the entity's saved
-	// data survives.
-	private boolean homeBuilt;
+	// Where this Sifter is in the life of its home, and where that home is.
+	// Lives on the entity (not a goal) because goals are recreated on load,
+	// but the entity's saved data survives.
+	private HomeStatus homeStatus = HomeStatus.NO_HOME;
+	private BlockPos homePos;
+	// The latest answer to "is there sculk within reach?". Starts true so a
+	// brand-new Sifter doesn't assume the worst before its first look.
+	private boolean sculkNearby = true;
 	// Merchant requires us to keep track of these two bits of state
 	// ourselves - who's currently trading with us, and our trade list.
 	private Player tradingPlayer;
 	private final MerchantOffers offers = new MerchantOffers();
 	private int villagerXp;
 
-	public boolean hasBuiltHome() {
-		return homeBuilt;
+	public HomeStatus getHomeStatus() {
+		return homeStatus;
 	}
 
-	public void setHomeBuilt(boolean homeBuilt) {
-		this.homeBuilt = homeBuilt;
+	public BlockPos getHomePos() {
+		return homePos;
+	}
+
+	public boolean isSculkNearby() {
+		return sculkNearby;
+	}
+
+	// Called by BuildHomeGoal once the blocks are down.
+	public void moveIn(BlockPos anchor) {
+		this.homePos = anchor;
+		this.homeStatus = HomeStatus.LIVED_IN;
+	}
+
+	public boolean isAtHome() {
+		return homePos != null && homePos.closerThan(this.blockPosition(), HOME_REACH);
 	}
 
 	@Override
 	public void addAdditionalSaveData(CompoundTag tag) {
 		super.addAdditionalSaveData(tag);
-		tag.putBoolean("HomeBuilt", homeBuilt);
+		tag.putString("HomeStatus", homeStatus.name());
+		if (homePos != null) {
+			tag.put("HomePos", NbtUtils.writeBlockPos(homePos));
+		}
 	}
 
 	@Override
 	public void readAdditionalSaveData(CompoundTag tag) {
 		super.readAdditionalSaveData(tag);
-		homeBuilt = tag.getBoolean("HomeBuilt");
+		if (tag.contains("HomeStatus")) {
+			homeStatus = HomeStatus.valueOf(tag.getString("HomeStatus"));
+		} else if (tag.getBoolean("HomeBuilt")) {
+			// A Sifter saved before Phase 10 only knew "built or not".
+			homeStatus = HomeStatus.LIVED_IN;
+		}
+		homePos = NbtUtils.readBlockPos(tag, "HomePos").orElse(null);
 	}
 
     // Every mob type must declare its starting stats. 20 health = 10 hearts,
@@ -89,6 +127,7 @@ public class SifterEntity extends PathfinderMob implements Npc, Merchant {
 		this.goalSelector.addGoal(0, new FloatGoal(this));
 		this.goalSelector.addGoal(0, new BuildHomeGoal(this));
 		this.goalSelector.addGoal(1, new MineSculkGoal(this, 1.0, 30));
+		this.goalSelector.addGoal(2, new GoHomeGoal(this, 1.0));
 		this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 5.0F));
 		this.goalSelector.addGoal(3, new RandomLookAroundGoal(this));
 	}
@@ -210,6 +249,14 @@ public class SifterEntity extends PathfinderMob implements Npc, Merchant {
 		if (TickTimer.isDue(this.tickCount, WARDEN_PROVOKE_INTERVAL)) {
 			provokeNearbyWardens();
 		}
+
+		if (TickTimer.isDue(this.tickCount, SCULK_CHECK_INTERVAL)) {
+			sculkNearby = SculkBlocks.isNear(this.level(), this.blockPosition(), SCULK_SEARCH_RANGE);
+		}
+
+		if (TickTimer.isDue(this.tickCount, HOME_STATUS_INTERVAL)) {
+			updateHomeStatus();
+		}
 	}
 
 	// Look in a box around us for Wardens, and make each one angrier at us.
@@ -219,6 +266,17 @@ public class SifterEntity extends PathfinderMob implements Npc, Merchant {
 		AABB searchBox = this.getBoundingBox().inflate(WARDEN_PROVOKE_RANGE);
 		for (Warden warden : this.level().getEntitiesOfClass(Warden.class, searchBox)) {
 			warden.increaseAngerAt(this, WARDEN_PROVOKE_ANGER, true);
+		}
+	}
+
+	// Ask HomeLifecycle what should happen next, and if the home has just
+	// been given up on, take the bed and the sapling away.
+	private void updateHomeStatus() {
+		HomeStatus before = homeStatus;
+		homeStatus = HomeLifecycle.next(before, sculkNearby, isAtHome());
+
+		if (before == HomeStatus.LIVED_IN && homeStatus == HomeStatus.ABANDONED) {
+			AbandonedHome.strip(this.level(), homePos);
 		}
 	}
 

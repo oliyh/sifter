@@ -2,9 +2,11 @@ package com.sifter.entity;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HomeLayoutTest {
 
@@ -23,5 +25,15 @@ class HomeLayoutTest {
 	@Test
 	void theSaplingSitsDirectlyAboveTheFurnace() {
 		assertEquals(HomeLayout.FURNACE.above(), HomeLayout.POTTED_SAPLING);
+	}
+
+	@Test
+	void theBedIsMadeOfTheTwoBedBlocks() {
+		assertEquals(List.of(HomeLayout.BED_FOOT, HomeLayout.BED_HEAD), HomeLayout.bedOffsets());
+	}
+
+	@Test
+	void everyBedBlockIsPartOfTheHome() {
+		assertTrue(HomeLayout.allOffsets().containsAll(HomeLayout.bedOffsets()));
 	}
 }

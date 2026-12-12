@@ -22,7 +22,7 @@ public class BuildHomeGoal extends Goal {
 
 	@Override
 	public boolean canUse() {
-		return !sifter.hasBuiltHome();
+		return sifter.getHomeStatus() == HomeStatus.NO_HOME && sifter.isSculkNearby();
 	}
 
 	@Override
@@ -44,6 +44,6 @@ public class BuildHomeGoal extends Goal {
 		level.setBlockAndUpdate(anchor.offset(HomeLayout.FURNACE), Blocks.FURNACE.defaultBlockState());
 		level.setBlockAndUpdate(anchor.offset(HomeLayout.POTTED_SAPLING), Blocks.POTTED_SPRUCE_SAPLING.defaultBlockState());
 
-		sifter.setHomeBuilt(true);
+		sifter.moveIn(anchor);
 	}
 }

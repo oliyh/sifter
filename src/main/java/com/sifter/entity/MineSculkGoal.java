@@ -5,7 +5,6 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.MoveToBlockGoal;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 
 // This class talks directly to the live world (level, blockPos), so
 // unlike SkulkFinder it isn't something we unit test - we check it by
@@ -26,8 +25,7 @@ public class MineSculkGoal extends MoveToBlockGoal {
 
 	@Override
 	protected boolean isValidTarget(LevelReader level, BlockPos pos) {
-		BlockState currentBlockState = level.getBlockState(pos);
-		return currentBlockState.is(Blocks.SCULK) || currentBlockState.is(Blocks.SCULK_VEIN) || currentBlockState.is(Blocks.SCULK_CATALYST);
+		return SculkBlocks.isMinable(level.getBlockState(pos));
 	}
 
 	@Override
